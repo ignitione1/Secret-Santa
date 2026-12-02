@@ -14,13 +14,21 @@ const legacyStorageKey = 'promalliance-santa-v1';
 const accountPages = ['account', 'letter', 'recipient', 'mail'];
 const readPage = () => location.hash.slice(1).split('?')[0];
 
+function shouldPlayIntro() {
+  const [navigation] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  const [page, query] = location.hash.slice(1).split('?');
+  const invitation = page === 'activate' && Boolean(new URLSearchParams(query).get('code'));
+  return (page === '' || invitation) && (!navigation || navigation.type === 'navigate')
+    && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 function App() {
   const [snapshot, setSnapshot] = useState<{ event: ServerView; receivedAt: number }>();
   const [organizer, setOrganizer] = useState<OrganizerView>();
   const [error, setError] = useState('');
   const [page, setPage] = useState(readPage);
   const [tick, setTick] = useState(() => performance.now());
-  const [intro, setIntro] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [intro, setIntro] = useState(shouldPlayIntro);
   const [loggingOut, setLoggingOut] = useState(false);
   const requestId = useRef(0);
   const server = snapshot?.event;
@@ -60,7 +68,11 @@ function App() {
   useEffect(() => {
     try { localStorage.removeItem(legacyStorageKey); } catch { /* Storage is optional. */ }
     const clock = window.setInterval(() => { if (!document.hidden) setTick(performance.now()); }, 1000);
-    const read = () => setPage(readPage());
+    const read = () => {
+      const target = readPage();
+      if (target) setIntro(false);
+      setPage(target);
+    };
     const expire = () => {
       ++requestId.current;
       setOrganizer(undefined);
