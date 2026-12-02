@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { memo, useEffect, useRef, type CSSProperties } from 'react';
 import { motion } from 'motion/react';
 import { ChevronRight } from 'lucide-react';
 
@@ -71,15 +71,31 @@ const gifts = [
 
 const snow = Array.from({ length: 32 }, (_, index) => ({
   left: (index * 37.77) % 100 + '%',
-  speed: 3.1 + (index * 0.53) % 5,
-  delay: -(index * 0.47) % 8,
-  size: 2 + index % 4,
+  width: 2 + index % 4,
+  height: 2 + index % 4,
+  animationDuration: 3.1 + (index * 0.53) % 5 + 's',
+  animationDelay: -(index * 0.47) % 8 + 's',
 }));
 
-export function Snow() {
-  return <div className="snow" aria-hidden="true">{snow.map((flake, index) =>
-    <i key={index} style={{ left: flake.left, width: flake.size, height: flake.size, animationDuration: flake.speed + 's', animationDelay: flake.delay + 's' }} />)}</div>;
-}
+const pageSnow = Array.from({ length: 28 }, (_, index) => {
+  const size = 1.5 + index % 5 * .5;
+  const duration = 13 + index * 2.71 % 12;
+  return {
+    left: (index * 37.77 + 3) % 100 + '%',
+    width: size,
+    height: size,
+    opacity: .3 + index % 5 * .05,
+    animationDuration: duration + 's',
+    animationDelay: -duration * ((index * .618 + .15) % 1) + 's',
+    '--snow-drift': (index % 2 ? -1 : 1) * (12 + index % 6 * 5) + 'px',
+  } as CSSProperties;
+});
+
+export const Snow = memo(function Snow({ ambient = false }: { ambient?: boolean }) {
+  return <div className={ambient ? 'snow page-snow' : 'snow'} aria-hidden="true">
+    {(ambient ? pageSnow : snow).map((style, index) => <i key={index} style={style} />)}
+  </div>;
+});
 
 export default function Intro({ finish, title }: { finish: () => void; title: string }) {
   const button = useRef<HTMLButtonElement>(null);
@@ -109,7 +125,7 @@ export default function Intro({ finish, title }: { finish: () => void; title: st
         <div className="truck-lift" />
         <div className="truck-bed">
           {gifts.map((gift, index) => <img className="cargo-gift" key={index} src={gift.src} style={gift.cargoStyle} alt="" onError={finish} />)}
-          <img className="bed-image" src={part + 'bed.webp'} alt="" onError={finish} />
+          <img className="bed-image" src={part + 'bed-lettered.webp'} alt="" onError={finish} />
         </div>
         <img className="truck-chassis" src={part + 'chassis.webp'} alt="" onError={finish} />
       </div>
