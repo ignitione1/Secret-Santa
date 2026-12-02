@@ -32,14 +32,19 @@ jobs:
           npm run build
           tar -czf "$RUNNER_TEMP/secret-santa.tar.gz" dist server package.json package-lock.json
 
-      - name: Deploy to santa.workhub.su
+      - name: Deploy Secret Santa
         env:
+          SANTA_DEPLOY_HOST: ${{ vars.SANTA_DEPLOY_HOST || 'santa.workhub.su' }}
           SANTA_DEPLOY_KEY: ${{ secrets.SANTA_DEPLOY_KEY }}
           SANTA_DEPLOY_KNOWN_HOSTS: ${{ secrets.SANTA_DEPLOY_KNOWN_HOSTS }}
         shell: bash
         run: |
           if [[ -z "$SANTA_DEPLOY_KEY" || -z "$SANTA_DEPLOY_KNOWN_HOSTS" ]]; then
             echo "::error::Configure SANTA_DEPLOY_KEY and SANTA_DEPLOY_KNOWN_HOSTS before deploying."
+            exit 1
+          fi
+          if [[ ! $SANTA_DEPLOY_HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]; then
+            echo "::error::SANTA_DEPLOY_HOST must be an IPv4 address or a hostname."
             exit 1
           fi
           umask 077
@@ -51,4 +56,4 @@ jobs:
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
             -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 \
             -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
-            santa-deploy@santa.workhub.su "deploy $GITHUB_SHA" < "$RUNNER_TEMP/secret-santa.tar.gz"
+            "santa-deploy@$SANTA_DEPLOY_HOST" "deploy $GITHUB_SHA" < "$RUNNER_TEMP/secret-santa.tar.gz"

@@ -1,13 +1,17 @@
 #!/bin/bash
 set -euo pipefail
 
-if [[ $EUID -ne 0 || $# -ne 1 ]]; then
-  echo 'Запустите от root: bash deploy/setup-actions-vps.sh /путь/к/открытому-ключу.pub' >&2
+if [[ $EUID -ne 0 || $# -lt 1 || $# -gt 2 ]]; then
+  echo 'Запустите от root: bash deploy/setup-actions-vps.sh /путь/к/открытому-ключу.pub [IPv4-адрес или имя хоста]' >&2
   exit 2
 fi
 
 source_dir=$(cd -- "$(dirname -- "$0")" && pwd)
-domain=santa.workhub.su
+host=${2-santa.workhub.su}
+if [[ ! $host =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]; then
+  echo 'Укажите IPv4-адрес или имя хоста без схемы и порта.' >&2
+  exit 2
+fi
 app_root=/opt/secret-santa
 releases=$app_root/releases
 site=/etc/nginx/sites-available/secret-santa
@@ -21,8 +25,8 @@ ssh-keygen -l -f "$key_file" >/dev/null
 read -r key_type key_data _ < "$key_file"
 [[ $key_type == ssh-ed25519 && $key_data =~ ^[A-Za-z0-9+/=]+$ ]]
 test -x /opt/node24/bin/node
-test -r "/etc/letsencrypt/live/$domain/fullchain.pem"
-test -r "/etc/letsencrypt/live/$domain/privkey.pem"
+test -r "/etc/letsencrypt/live/$host/fullchain.pem"
+test -r "/etc/letsencrypt/live/$host/privkey.pem"
 test -r /etc/ssh/ssh_host_ed25519_key.pub
 for link in "$enabled_site" "$previous_link"; do
   if [[ -e $link || -L $link ]] && [[ ! -L $link || $(readlink -f "$link") != "$site" ]]; then
@@ -30,7 +34,7 @@ for link in "$enabled_site" "$previous_link"; do
     exit 1
   fi
 done
-if [[ -e $config ]] && ! grep -Fxq "APP_ORIGIN=https://$domain" "$config"; then
+if [[ -e $config ]] && ! grep -Fxq "APP_ORIGIN=https://$host" "$config"; then
   echo 'Проверьте APP_ORIGIN в /etc/secret-santa.env.' >&2
   exit 1
 fi
@@ -49,10 +53,10 @@ install -d -o root -g root -m 0755 "$app_root" "$ssh_home" "$ssh_home/.ssh"
 install -d -o santa-deploy -g santa-deploy -m 0755 "$releases"
 install -d -o santa-deploy -g santa-deploy -m 0700 /var/cache/secret-santa-npm
 install -d -o secret-santa -g secret-santa -m 0700 /var/lib/secret-santa
-install -m 0755 "$source_dir/deploy-release.sh" /usr/local/sbin/secret-santa-deploy
-
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
+sed "s|^origin=.*|origin=https://$host|" "$source_dir/deploy-release.sh" > "$tmp/deploy-release"
+install -m 0755 "$tmp/deploy-release" /usr/local/sbin/secret-santa-deploy
 cat > "$tmp/sudoers" <<'SUDOERS'
 santa-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart secret-santa.service, /usr/bin/systemctl stop secret-santa.service, /usr/bin/systemctl start secret-santa-backup.service
 SUDOERS
@@ -60,7 +64,7 @@ visudo -cf "$tmp/sudoers"
 install -m 0440 "$tmp/sudoers" /etc/sudoers.d/secret-santa-deploy
 
 if [[ ! -e $config ]]; then
-  sed "s/santa\.example\.org/$domain/g" "$source_dir/../.env.example" > "$tmp/env"
+  sed "s/santa\.example\.org/$host/g" "$source_dir/../.env.example" > "$tmp/env"
   install -m 0600 "$tmp/env" "$config"
 fi
 
@@ -74,9 +78,13 @@ systemctl daemon-reload
 systemctl enable secret-santa.service
 
 sed \
-  -e "s/santa\.example\.org/$domain/g" \
+  -e "s/santa\.example\.org/$host/g" \
   -e 's|root /var/www/secret-santa;|root /opt/secret-santa/releases/current/dist;|' \
   "$source_dir/nginx.conf" > "$tmp/nginx"
+# Браузеры могут не отправлять SNI при обращении по IP.
+if [[ $host =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+  sed -i 's|listen 443 ssl;|listen 443 ssl default_server;|' "$tmp/nginx"
+fi
 if [[ -f $site ]]; then cp -- "$site" "$tmp/previous-nginx"; fi
 install -m 0644 "$tmp/nginx" "$site"
 added_link=false
@@ -102,9 +110,9 @@ fi
 systemctl reload nginx
 
 install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
-cat > "$tmp/reload-nginx" <<'HOOK'
+cat > "$tmp/reload-nginx" <<HOOK
 #!/bin/sh
-if [ "${RENEWED_LINEAGE:-}" = /etc/letsencrypt/live/santa.workhub.su ]; then
+if [ "\${RENEWED_LINEAGE:-}" = /etc/letsencrypt/live/$host ]; then
     /usr/sbin/nginx -t && /usr/bin/systemctl reload nginx
 fi
 HOOK
@@ -114,4 +122,4 @@ printf 'restrict,command="/usr/local/sbin/secret-santa-deploy" %s %s\n' "$key_ty
 install -m 0644 "$tmp/authorized_keys" "$ssh_home/.ssh/authorized_keys"
 
 printf 'Строка для GitHub Secret SANTA_DEPLOY_KNOWN_HOSTS\n'
-awk -v host="$domain" '{print host, $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub
+awk -v host="$host" '{print host, $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub
