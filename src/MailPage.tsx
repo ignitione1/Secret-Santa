@@ -29,12 +29,12 @@ export function MailPage({ giftNumber, unread, timezone, phase, go, updateUnread
       )}</nav>
       <h2 className="mail-contact">{channel === 'recipient'
         ? <><Gift size={21} aria-hidden="true" />Тайный получатель {formatGiftNumber(giftNumber)}</>
-        : <><Sparkles size={21} aria-hidden="true" />Твой Тайный Санта</>}</h2>
+        : <><Sparkles size={21} aria-hidden="true" />Ваш Тайный Санта</>}</h2>
       <MailDialog key={channel} channel={channel} timezone={timezone} finished={phase === 'finished'} updateUnread={updateUnread} />
     </div>
     <aside className="account-notices mail-tip" aria-labelledby="mail-tip-title">
-      <h2 className="notice-title" id="mail-tip-title">Как сохранить сюрприз</h2>
-      <p>Сохраняй интригу! Не раскрывай своё имя и не задавай вопросы, которые могут выдать будущий подарок.</p>
+      <h2 className="notice-title" id="mail-tip-title">О чём написать</h2>
+      <p>Можно уточнить пожелания к подарку. Чтобы сохранить сюрприз, оставьте своё имя и сам подарок в секрете.</p>
     </aside>
   </div></main>;
 }

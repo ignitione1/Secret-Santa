@@ -11,7 +11,8 @@ domain=santa.workhub.su
 app_root=/opt/secret-santa
 releases=$app_root/releases
 site=/etc/nginx/sites-available/secret-santa
-enabled_site=/etc/nginx/sites-enabled/secret-santa
+enabled_site=/etc/nginx/sites-enabled/zz-secret-santa
+previous_link=/etc/nginx/sites-enabled/secret-santa
 ssh_home=/var/lib/santa-deploy
 config=/etc/secret-santa.env
 
@@ -23,10 +24,12 @@ test -x /opt/node24/bin/node
 test -r "/etc/letsencrypt/live/$domain/fullchain.pem"
 test -r "/etc/letsencrypt/live/$domain/privkey.pem"
 test -r /etc/ssh/ssh_host_ed25519_key.pub
-if [[ -e $enabled_site && $(readlink -f "$enabled_site") != "$site" ]]; then
-  echo 'Проверьте ссылку sites-enabled/secret-santa.' >&2
-  exit 1
-fi
+for link in "$enabled_site" "$previous_link"; do
+  if [[ -e $link || -L $link ]] && [[ ! -L $link || $(readlink -f "$link") != "$site" ]]; then
+    printf 'Проверьте ссылку %s.\n' "$link" >&2
+    exit 1
+  fi
+done
 if [[ -e $config ]] && ! grep -Fxq "APP_ORIGIN=https://$domain" "$config"; then
   echo 'Проверьте APP_ORIGIN в /etc/secret-santa.env.' >&2
   exit 1
@@ -76,13 +79,24 @@ sed \
   "$source_dir/nginx.conf" > "$tmp/nginx"
 if [[ -f $site ]]; then cp -- "$site" "$tmp/previous-nginx"; fi
 install -m 0644 "$tmp/nginx" "$site"
-if [[ ! -L $enabled_site ]]; then ln -s -- "$site" "$enabled_site"; fi
+added_link=false
+removed_link=false
+if [[ ! -L $enabled_site ]]; then
+  ln -s -- "$site" "$enabled_site"
+  added_link=true
+fi
+if [[ -L $previous_link ]]; then
+  rm -- "$previous_link"
+  removed_link=true
+fi
 if ! nginx -t; then
   if [[ -f $tmp/previous-nginx ]]; then
     install -m 0644 "$tmp/previous-nginx" "$site"
   else
-    rm -- "$enabled_site" "$site"
+    rm -- "$site"
   fi
+  if $added_link; then rm -- "$enabled_site"; fi
+  if $removed_link; then ln -s -- "$site" "$previous_link"; fi
   exit 1
 fi
 systemctl reload nginx

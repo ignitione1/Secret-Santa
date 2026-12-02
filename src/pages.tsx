@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowDown, CalendarDays, Check, Copy, Gift, LockKeyhole, Mail, MessageSquare, PenLine, Sparkles, Tag, Users } from 'lucide-react';
+import { ArrowDown, CalendarDays, Check, Copy, Eye, EyeOff, Gift, LockKeyhole, Mail, MessageSquare, PenLine, Sparkles, Tag, Users } from 'lucide-react';
 import { api } from './api';
 import { date, emptyWishes, fields, formatDate, formatGiftNumber, giftFields, giftHandoverSteps, money, phaseNames, type Announcement, type GiftNumber, type Phase, type Settings } from './data';
 import type { ParticipantView } from './views';
@@ -38,9 +38,9 @@ export function Home({ settings, members, phase, now, go }: { settings: Settings
         <h1>{title ? <>{title[1]}<br /><em>{title[2]}</em></> : settings.title}</h1>
         <div className="flourish" aria-hidden="true"><i /><Sparkles size={17} /><i /></div>
         <p className="hero-subtitle">Новогодняя игра с подарками</p>
-        <p className="hero-copy">Выбери подарок по анонимной анкете и подпиши его подарочным номером. Кто твой получатель и кто твой Санта, останется в секрете.</p>
+        <p className="hero-copy">Приготовьте подарок для коллеги и найдите свой под ёлкой. Кто кому дарит, останется сюрпризом.</p>
         <div className="buttons hero-buttons">
-          {phase === 'registration' && <button className="button red" onClick={() => go('activate')}><Gift size={18} />Активировать приглашение</button>}
+          {phase === 'registration' && <button className="button red" onClick={() => go('activate')}><Gift size={18} />Принять приглашение</button>}
           <button className="button ghost" onClick={() => go('login')}><LockKeyhole size={17} />Войти</button>
         </div>
       </div>
@@ -55,10 +55,36 @@ export function Home({ settings, members, phase, now, go }: { settings: Settings
       <div className="detail-grid">
         <article className="panel"><h2>{phase === 'delivery' ? 'Подарки вручаем сегодня' : phase === 'finished' ? 'Спасибо за участие!' : target.label}</h2>
           {phase === 'delivery' ? <p>{settings.place}</p> : phase === 'finished' ? null : +date(target.value) > now ? <Countdown until={target.value} now={now} /> : <p>Ждём объявления организатора.</p>}</article>
-        <article className="panel"><h2>Правила участия</h2><p>{settings.rules}</p><GiftHandoverSteps /></article>
+        <article className="panel"><h2>Как играть</h2><p>{settings.rules}</p><GiftHandoverSteps /></article>
       </div>
     </section>
   </>;
+}
+
+function PasswordField({ value, onChange, newPassword = false, confirmation = false }: {
+  value: string; onChange: (value: string) => void; newPassword?: boolean; confirmation?: boolean;
+}) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  const label = confirmation ? 'Подтвердите пароль' : 'Пароль';
+  const action = (visible ? 'Скрыть ' : 'Показать ') + (confirmation ? 'подтверждение пароля' : 'пароль');
+  const Icon = visible ? EyeOff : Eye;
+  const showHint = newPassword && !confirmation;
+
+  return <div className="password-field">
+    <label htmlFor={id}>{label}</label>
+    <div className="password-control">
+      <input id={id} required minLength={6} maxLength={128} type={visible ? 'text' : 'password'}
+        autoComplete={newPassword ? 'new-password' : 'current-password'} autoCapitalize="none" spellCheck={false}
+        aria-describedby={showHint ? id + '-hint' : undefined}
+        value={value} onChange={event => onChange(event.target.value)} />
+      <button className="icon-button password-toggle" type="button" aria-label={action} aria-controls={id} title={action}
+        onClick={() => setVisible(previous => !previous)}>
+        <Icon size={19} aria-hidden="true" />
+      </button>
+    </div>
+    {showHint && <small id={id + '-hint'}>Минимум 6 символов.</small>}
+  </div>;
 }
 
 export function Auth({ mode, go, refresh }: { mode: 'login' | 'activate' | 'reset'; go: Go; refresh: () => Promise<void> }) {
@@ -70,7 +96,7 @@ export function Auth({ mode, go, refresh }: { mode: 'login' | 'activate' | 'rese
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const confirmPassword = mode === 'reset' || !!name;
-  const heading = mode === 'login' ? 'Вход в личный кабинет' : mode === 'reset' ? 'Сброс пароля' : 'Активация приглашения';
+  const heading = mode === 'login' ? 'Вход в личный кабинет' : mode === 'reset' ? 'Новый пароль' : 'Приглашение в игру';
   useEffect(() => {
     if (mode !== 'login' && location.hash.startsWith('#' + mode + '?')) history.replaceState(null, '', '#' + mode);
   }, [mode]);
@@ -102,18 +128,20 @@ export function Auth({ mode, go, refresh }: { mode: 'login' | 'activate' | 'rese
   return <main className="auth-page"><section className="auth-card panel">
     <div className="large-icon">{mode === 'activate' ? <Gift /> : <LockKeyhole />}</div>
     <h1>{heading}</h1>
-    <p>{mode === 'login' ? 'Войдите, чтобы продолжить участие в игре.' : name ? 'Создайте пароль для своего аккаунта.' : 'Введите персональный код, который вы получили от организатора.'}</p>
+    <p>{mode === 'login' ? 'Введите имя, фамилию и пароль. Если у вас есть логин, можно использовать его.' :
+      mode === 'reset' ? 'Введите код от организатора и придумайте новый пароль.' :
+        name ? 'Придумайте пароль. Он пригодится при следующем входе.' : 'Введите код из приглашения и нажмите «Проверить код».'}</p>
     <form className="form" onSubmit={event => void submit(event)}>
       {mode === 'login' ? <label>Имя и фамилия или логин<input required maxLength={100} autoComplete="username" value={login} onChange={event => setLogin(event.target.value)} /></label> :
-        <label>{mode === 'reset' ? 'Код сброса' : 'Код приглашения'}<input required maxLength={38} value={code} readOnly={!!name} onChange={event => setCode(event.target.value)} /></label>}
+        <label>{mode === 'reset' ? 'Код для смены пароля' : 'Код из приглашения'}<input required maxLength={38} value={code} readOnly={!!name} onChange={event => setCode(event.target.value)} /></label>}
       {name && <label>Имя и фамилия<input readOnly value={name} /></label>}
-      {(mode === 'login' || confirmPassword) && <label>Пароль<input required minLength={6} maxLength={128} type="password" autoComplete={confirmPassword ? 'new-password' : 'current-password'} value={password} onChange={event => setPassword(event.target.value)} />{confirmPassword && <small>От 6 до 128 символов.</small>}</label>}
-      {confirmPassword && <label>Подтвердите пароль<input required maxLength={128} type="password" autoComplete="new-password" value={confirm} onChange={event => setConfirm(event.target.value)} /></label>}
+      {(mode === 'login' || confirmPassword) && <PasswordField value={password} onChange={setPassword} newPassword={confirmPassword} />}
+      {confirmPassword && <PasswordField value={confirm} onChange={setConfirm} newPassword confirmation />}
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="button red" disabled={pending}>{pending ? 'Подождите…' : mode === 'login' ? 'Войти' : mode === 'reset' ? 'Установить новый пароль' : name ? 'Активировать аккаунт' : 'Проверить код'}</button>
+      <button className="button red" disabled={pending}>{pending ? 'Подождите…' : mode === 'login' ? 'Войти' : mode === 'reset' ? 'Сохранить новый пароль' : name ? 'Сохранить пароль и войти' : 'Проверить код'}</button>
       {name && <button type="button" className="text-button" onClick={() => { setName(''); setPassword(''); setConfirm(''); setError(''); }}>Ввести другой код</button>}
     </form>
-    {mode === 'login' ? <div className="auth-note"><p>Забыли пароль? Запросите у организатора одноразовый код.</p><button className="text-button" onClick={() => go('reset')}>Ввести код сброса</button></div> : <button className="text-button" onClick={() => go('login')}>Войти в аккаунт</button>}
+    {mode === 'login' ? <div className="auth-note"><p>Забыли пароль? Попросите у организатора новый код.</p><button className="text-button" onClick={() => go('reset')}>Ввести код для смены пароля</button></div> : <button className="text-button" onClick={() => go('login')}>Перейти ко входу</button>}
   </section></main>;
 }
 
@@ -204,8 +232,10 @@ export function Account({ view, settings, announcements, phase, now, page, go, r
       {section === 'account' && <>
         <section className="panel account-overview">
           <div className="account-action">
-            <h2>{view.withdrawn ? 'Участие отменено' : hasRecipient ? (recipient ? 'Твой тайный получатель' : 'Вас ждёт секретный конверт') : 'Письмо Деду Морозу'}</h2>
-            <p>{view.withdrawn ? (canChangeParticipation ? 'До конца регистрации можно вернуться в игру.' : 'Регистрация завершена.') : hasRecipient ? (recipient ? 'Анонимная анкета и номер для упаковки подарка.' : 'В конверте ждут номер получателя и его пожелания.') : 'Подскажите Тайному Санте, что вас порадует.'}</p>
+            <h2>{view.withdrawn ? 'Участие отменено' : hasRecipient ? (recipient ? 'Ваш тайный получатель' : 'Вас ждёт секретный конверт') : 'Письмо Санте'}</h2>
+            <p>{view.withdrawn ? (canChangeParticipation ? 'До конца регистрации можно вернуться в игру.' : 'Регистрация завершена.') :
+              hasRecipient ? (recipient ? 'Посмотрите пожелания коллеги и номер для упаковки.' : 'В конверте будут пожелания коллеги и номер для упаковки.') :
+                'Напишите, какой подарок вас порадует.'}</p>
             {view.withdrawn ? (canChangeParticipation && <button className="button red" disabled={pending} onClick={toggleParticipation}>Вернуться к участию</button>) :
               <button className="button red" onClick={() => go(hasRecipient ? 'recipient' : 'letter')}>{hasRecipient ? <Gift size={17} /> : <PenLine size={17} />}{nextAction}</button>}
           </div>
@@ -218,20 +248,19 @@ export function Account({ view, settings, announcements, phase, now, page, go, r
         </section>
         {ownGiftNumber && <section className="own-gift-tag" aria-labelledby="own-gift-title">
           <div className="own-gift-number">
-            <h2 id="own-gift-title"><Tag size={17} aria-hidden="true" />Твой подарочный номер</h2>
+            <h2 id="own-gift-title"><Tag size={17} aria-hidden="true" />Ваш подарочный номер</h2>
             <strong>{formatGiftNumber(ownGiftNumber)}</strong>
             <CopyGiftNumber number={ownGiftNumber} label="Скопировать свой номер" />
           </div>
           <div className="own-gift-instructions">
-            <p>Запомни этот номер. Именно под ним тебя будет ждать подарок под новогодней ёлкой.</p>
-            <p>Не рассказывай другим участникам свой подарочный номер, чтобы сохранить интригу.</p>
+            <p>Под ёлкой ищите подарок с вашим номером <strong>{formatGiftNumber(ownGiftNumber)}</strong>. Сохраните этот номер для себя.</p>
             {recipient ?
-              <p className="handover-instruction">Подпиши свой подарок номером <strong className="recipient-number">{formatGiftNumber(recipient.giftNumber)}</strong>, а под ёлкой ищи подарок с номером <strong>{formatGiftNumber(ownGiftNumber)}</strong>.</p>
-              : <p className="handover-instruction">Открой секретный конверт, чтобы узнать, какой номер написать на подарке.</p>}
+              <p className="handover-instruction">На подарок, который вы дарите, напишите только номер из конверта <strong className="recipient-number">{formatGiftNumber(recipient.giftNumber)}</strong>.</p>
+              : <p className="handover-instruction">Откройте конверт. В нём будет номер для подарка, который вы дарите.</p>}
           </div>
         </section>}
         <details className="panel account-rules">
-          <summary>Как вручить и забрать подарок</summary>
+          <summary>Как играть</summary>
           <GiftHandoverSteps />
         </details>
         <div className="account-secondary">
@@ -243,8 +272,8 @@ export function Account({ view, settings, announcements, phase, now, page, go, r
         </div>
       </>}
       {section === 'letter' && <section className="paper">
-        <div className="paper-content"><h2>Письмо Деду Морозу</h2>
-          <p className="letter-privacy-tip">Твой будущий Санта не будет знать, кто ты. Расскажи о своих предпочтениях подробнее, но постарайся не раскрывать свою личность.</p>
+        <div className="paper-content"><h2>Письмо Санте</h2>
+          <p className="letter-privacy-tip">Достаточно одного варианта подарка. Остальное можно заполнить по желанию. Оставьте своё имя в секрете.</p>
           {!canEditLetter && <p className="letter-privacy-tip">{phase === 'before' ? 'Письмо можно заполнить после открытия регистрации.' : 'Регистрация закрыта. Письмо доступно для просмотра.'}</p>}
           <form className="form wishes-form" onSubmit={submitWishes}>
             <fieldset className="gift-fields">
@@ -260,9 +289,9 @@ export function Account({ view, settings, announcements, phase, now, page, go, r
         <section aria-labelledby="recipient-title">
           <div className="paper recipient-letter">
             <div className="paper-content">
-              <p className="recipient-label">Твой тайный получатель</p>
+              <p className="recipient-label">Ваш тайный получатель</p>
               <h2 id="recipient-title">Участник {formatGiftNumber(recipient.giftNumber)}</h2>
-              <p className="recipient-privacy">Личность получателя засекречена.</p>
+              <p className="recipient-privacy">Пожелания помогут выбрать подарок. На упаковке напишите номер из этого письма.</p>
               {recipientGifts.length > 0 || recipientWishes.length > 0 ?
                 <dl className="recipient-wishes">
                   {recipientGifts.length > 0 && <div className="recipient-gifts">
@@ -287,7 +316,7 @@ export function Account({ view, settings, announcements, phase, now, page, go, r
             <button className="button ghost" onClick={() => go('mail')}><MessageSquare size={17} />В тайную почту</button>
             <CopyGiftNumber number={recipient.giftNumber} label="Скопировать номер получателя" />
           </div>
-        </section> : <section className="panel envelope-panel"><h2>Секретный конверт</h2><p>{hasRecipient ? 'Внутри подарочный номер тайного получателя и его анонимная анкета.' : 'Конверт станет доступен после жеребьёвки.'}</p>
+        </section> : <section className="panel envelope-panel"><h2>Секретный конверт</h2><p>{hasRecipient ? 'Внутри пожелания коллеги и номер для подарка.' : 'Конверт можно будет открыть после жеребьёвки.'}</p>
           {hasRecipient && <SecretEnvelope openEnvelope={() => action(() => api('/me/envelope', { method: 'POST' }))} />}
         </section>)}
     </div>

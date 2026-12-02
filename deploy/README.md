@@ -23,7 +23,7 @@ git pull --ff-only origin main
 bash deploy/setup-actions-vps.sh /root/secret-santa-actions.pub
 ```
 
-Скрипт настраивает только службу и сайт «Тайного Санты». SSH-ключ может вызвать только скрипт развёртывания от пользователя `santa-deploy`. Скрипт напечатает строку открытого ключа **сервера** с именем хоста. В GitHub откройте **Settings → Secrets and variables → Actions → New repository secret** и создайте:
+Скрипт настраивает только службу и сайт «Тайного Санты». Ссылка `zz-secret-santa` загружается после `stickit`, чтобы для HTTPS-запросов по IP Nginx продолжал выдавать сертификат Stick-it. SSH-ключ может вызвать только скрипт развёртывания от пользователя `santa-deploy`. Скрипт напечатает строку открытого ключа **сервера** с именем хоста. В GitHub откройте **Settings → Secrets and variables → Actions → New repository secret** и создайте:
 
 | Секрет | Значение |
 |---|---|

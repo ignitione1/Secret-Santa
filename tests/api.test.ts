@@ -53,6 +53,23 @@ function getCookie(value: string | string[] | undefined) {
 }
 
 describe('REST API и постоянная SQLite', () => {
+  it('обновляет обращение к Санте в правилах уже существующей базы', async () => {
+    const f = await fixture();
+    const defaults = await f.call('GET', '/state');
+    expect(defaults.json().settings.rules).toBe('Вы готовите подарок для коллеги, а кто-то готовит подарок для вас. Имена остаются в секрете даже после праздника.');
+    const db = openDatabase(f.dataDir);
+    try {
+      db.transaction(() => {
+        db.run(sql`DELETE FROM migrations WHERE name = '002_santa_wording.sql'`);
+        db.run(sql`UPDATE event_settings SET rules = 'Письмо Деду Морозу можно заполнить до закрытия регистрации.' WHERE id = 1`);
+      });
+    } finally { db.sqlite.close(); }
+
+    await f.restart();
+    const response = await f.call('GET', '/state');
+    expect(response.json().settings.rules).toBe('Письмо Санте можно заполнить до закрытия регистрации.');
+  });
+
   it('проводит полное мероприятие с 10 участниками и сохраняет двойную анонимность', async () => {
     const f = await fixture();
     const { call } = f;
