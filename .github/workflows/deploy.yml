@@ -34,7 +34,7 @@ jobs:
 
       - name: Deploy Secret Santa
         env:
-          SANTA_DEPLOY_HOST: ${{ vars.SANTA_DEPLOY_HOST || 'santa.workhub.su' }}
+          SANTA_DEPLOY_HOST: ${{ vars.SANTA_DEPLOY_HOST || '143.246.41.61' }}
           SANTA_DEPLOY_KEY: ${{ secrets.SANTA_DEPLOY_KEY }}
           SANTA_DEPLOY_KNOWN_HOSTS: ${{ secrets.SANTA_DEPLOY_KNOWN_HOSTS }}
         shell: bash
