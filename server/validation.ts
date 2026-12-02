@@ -22,7 +22,20 @@ export const passwordInput = z.string().min(passwordMinLength).max(passwordMaxLe
 export const nameInput = z.string().trim().min(3).max(100).transform(value => value.replace(/\s+/gu, ' '))
   .refine(value => value.includes(' ') && /^\p{L}[\p{L}\p{M}\p{N} .'’\-–]*$/u.test(value));
 export const loginInput = z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,31}$/);
-export const tokenInput = z.string().trim().regex(/^(?:PA|RESET)-[A-Fa-f0-9]{32}$/).transform(value => value.toUpperCase());
+export const invitationAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+export const invitationLength = 6;
+const shortCodePattern = new RegExp(`^[${invitationAlphabet}]{${invitationLength}}$`);
+const groupedCodePattern = new RegExp(`^[${invitationAlphabet}]{12}$`);
+const legacyCodePattern = /^(?:PA|RESET)-[A-F0-9]{32}$/;
+export const tokenInput = z.string().trim().max(64).transform((value, context) => {
+  const upper = value.toUpperCase();
+  if (legacyCodePattern.test(upper)) return upper;
+  const compact = upper.replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  if (shortCodePattern.test(compact)) return compact;
+  if (groupedCodePattern.test(compact)) return [compact.slice(0, 4), compact.slice(4, 8), compact.slice(8)].join('-');
+  context.addIssue({ code: 'custom', message: 'Некорректный формат кода.' });
+  return z.NEVER;
+});
 export const idInput = z.uuid();
 export const channelInput = z.enum(['recipient', 'santa']);
 export const cursorInput = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);

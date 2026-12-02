@@ -133,7 +133,6 @@ select{appearance:none;padding-right:37px;background-image:linear-gradient(45deg
 .account-inner>.panel,.account-overview{background:#122c20e8;border-color:#be985965;box-shadow:0 12px 36px #07150d3d}
 .account-overview{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:clamp(16px,3vw,34px);align-items:center}
 .account-action h2{font-size:clamp(1.38rem,2.4vw,2rem);margin-bottom:9px}
-.account-action p{margin-bottom:15px}
 .account-calendar{border-left:1px solid var(--line);padding-left:clamp(16px,3vw,33px)}
 .account-calendar p{margin:0;color:#e9ce9e}
 .account-budget,.account-date{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -162,16 +161,13 @@ select{appearance:none;padding-right:37px;background-image:linear-gradient(45deg
 .own-gift-number h2 svg{flex-shrink:0}
 .own-gift-number strong{font:650 clamp(2.15rem,4.6vw,3.55rem)/1.05 var(--serif)}
 .own-gift-instructions p{margin:0;font-size:.92rem}
-.own-gift-instructions p+p{margin-top:7px}
-.own-gift-instructions .handover-instruction{color:#fbebcb}
-.handover-instruction .recipient-number{color:#ffcfb3}
 .copy-gift-number{display:flex;align-items:center;flex-wrap:wrap;gap:6px 9px}
 .copy-gift-number .button{min-height:36px;padding:6px 10px}
 .copy-gift-number [role="status"]{font-size:.82rem}
 .copy-gift-number [role="status"]:empty{position:absolute}
-.account-rules{margin-top:12px;padding:10px 15px}
-.account-rules summary{cursor:pointer;color:#ecd1a3;font-weight:600}
-.account-rules .handover-steps{margin-top:9px}
+.account-current-step{margin-top:12px;padding:12px 15px}
+.account-current-step h2{color:#ecd1a3;font:650 1rem/1.35 "Segoe UI",Arial,sans-serif;margin:0 0 5px}
+.account-current-step .recipient-number{color:#ffcfb3}
 .account-secondary{display:flex;align-items:flex-start;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-top:8px}
 .account-notices{flex:1;min-width:220px;color:#f0d6a5}
 .notice-title{margin:0 0 5px;color:#edcf96;font:650 .9rem/1.35 "Segoe UI",Arial,sans-serif}
@@ -397,7 +393,6 @@ select{appearance:none;padding-right:37px;background-image:linear-gradient(45deg
   .account-inner{width:min(480px,calc(100% - 32px));padding-block:16px 15px}
   .account-overview{grid-template-columns:minmax(0,1fr);gap:13px;padding:15px 17px}
   .own-gift-tag{grid-template-columns:minmax(0,1fr)}
-  .account-action p{margin-bottom:10px}
   .account-calendar{border-left:0;border-top:1px solid var(--line);padding:10px 0 0}
   .account-calendar .countdown{max-width:none}
   .account-inner>.tabs{margin-block:8px 10px}

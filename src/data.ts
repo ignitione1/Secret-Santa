@@ -43,3 +43,9 @@ export const formatDate = (value: string, timeZone: string) => date(value).toLoc
 });
 export const money = (settings: Settings) => settings.min.toLocaleString('ru-RU') + ' – ' + settings.max.toLocaleString('ru-RU') + ' ₽';
 export const formatGiftNumber = (number: GiftNumber) => '№\u00a0' + number;
+
+const russianPlurals = new Intl.PluralRules('ru');
+export function pluralForm(value: number, [one, few, many]: readonly [string, string, string]) {
+  const form = russianPlurals.select(value);
+  return form === 'one' ? one : form === 'few' ? few : many;
+}

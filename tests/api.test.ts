@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ import type { Config } from '../server/config.ts';
 
 const origin = 'https://santa.test';
 const password = 'Парол1';
+const shortCode = /^[0-9A-HJKMNP-TV-Z]{6}$/;
 const initialClock = Date.parse('2026-12-03T05:30:00Z');
 const names = [
   'Анна Тестова', 'Борис Тестов', 'Вера Тестова', 'Глеб Тестов', 'Дина Тестова',
@@ -86,16 +87,30 @@ describe('REST API и постоянная SQLite', () => {
     expect(bulk.headers['cache-control']).toBe('no-store');
     const issued = bulk.json<{ invitations: Issued[] }>().invitations;
     expect(new Set(issued.map(item => item.code)).size).toBe(10);
+    expect(issued.every(item => shortCode.test(item.code))).toBe(true);
     const roster = (await call('GET', '/admin', admin)).json<{ employees: Array<{id: string; login: string}> }>().employees;
     const ids = issued.map(item => roster.find(employee => employee.login === item.login)!.id);
     expect((await call('GET', '/admin', admin)).body).not.toContain(issued[0].code);
     const rotated = (await call('POST', '/admin/employees/' + ids[9] + '/invitation', admin)).json<{ code: string }>();
     expect((await call('POST', '/auth/invitation', undefined, { code: issued[9].code })).statusCode).toBe(400);
-    issued[9].code = rotated.code;
-    expect((await call('POST', '/auth/invitation', undefined, { code: issued[0].code })).json()).toEqual({ name: names[0] });
+    expect(shortCode.test(rotated.code)).toBe(true);
+    const legacy = 'PA-00112233445566778899AABBCCDDEEFF';
+    const grouped = '7K9M-2JWX-4T6Q';
+    const inviteDb = openDatabase(f.dataDir);
+    try {
+      const digest = (code: string) => createHash('sha256').update(code).digest('hex');
+      expect(inviteDb.get(sql`SELECT 1 FROM invitations WHERE code_hash = ${digest(issued[0].code)}`)).toBeUndefined();
+      expect(inviteDb.run(sql`UPDATE invitations SET code_hash = ${digest(legacy)} WHERE code_hash = ${inviteDb.hashInvitationCode(rotated.code)}`).changes).toBe(1);
+      expect(inviteDb.run(sql`UPDATE invitations SET code_hash = ${digest(grouped)} WHERE code_hash = ${inviteDb.hashInvitationCode(issued[8].code)}`).changes).toBe(1);
+    } finally { inviteDb.sqlite.close(); }
+    issued[8].code = grouped.replaceAll('-', '').toLowerCase();
+    issued[9].code = legacy.toLowerCase();
+    await f.restart();
+    const typed = issued[0].code.toLowerCase();
+    expect((await call('POST', '/auth/invitation', undefined, { code: typed })).json()).toEqual({ name: names[0] });
     expect((await call('POST', '/auth/activate', undefined, { code: issued[0].code, password: 'Аb123' })).statusCode).toBe(400);
     const [activationA, activationB] = await Promise.all([
-      call('POST', '/auth/activate', undefined, { code: issued[0].code, password }, origin, '127.0.0.2'),
+      call('POST', '/auth/activate', undefined, { code: typed, password }, origin, '127.0.0.2'),
       call('POST', '/auth/activate', undefined, { code: issued[0].code, password }, origin, '127.0.0.3'),
     ]);
     expect([activationA.statusCode, activationB.statusCode].sort()).toEqual([200, 400]);
@@ -119,6 +134,7 @@ describe('REST API и постоянная SQLite', () => {
 
     const second = await f.login(names[0]);
     const reset = (await call('POST', '/admin/employees/' + ids[0] + '/reset', admin)).json<{ code: string }>();
+    expect(shortCode.test(reset.code)).toBe(true);
     for (const revoked of [sessions[0], second]) expect((await call('GET', '/state', revoked)).json().role).toBeNull();
     expect((await call('POST', '/auth/login', undefined, { login: issued[0].login, password })).statusCode).toBe(401);
     const newPassword = 'B7ЯxБ2';

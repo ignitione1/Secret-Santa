@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { chmod, rename, rm } from 'node:fs/promises';
-import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { chmodSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync, backup, type SQLInputValue } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +30,26 @@ export function privateDirectory(path: string) {
   return actual;
 }
 
+function invitationKey(directory: string) {
+  const file = join(directory, 'invitation.key');
+  if (!lstatSync(file, { throwIfNoEntry: false })) {
+    const staged = join(directory, `.invitation-key-${randomUUID()}.tmp`);
+    writeFileSync(staged, randomBytes(32), { flag: 'wx', mode: 0o600, flush: true });
+    try {
+      linkSync(staged, file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    } finally {
+      unlinkSync(staged);
+    }
+  }
+  const info = lstatSync(file);
+  if (!info.isFile() || (process.platform !== 'win32' && (info.mode & 0o077))) throw Error('Некорректные права файла invitation.key.');
+  const key = readFileSync(file);
+  if (key.length !== 32) throw Error('Некорректный файл invitation.key.');
+  return key;
+}
+
 export function openDatabase(dataDir: string) {
   const directory = privateDirectory(dataDir);
   const path = join(directory, 'santa.sqlite');
@@ -44,8 +64,13 @@ export function openDatabase(dataDir: string) {
       const { sql: source, params } = dialect.sqlToQuery(query);
       return { prepared: sqlite.prepare(source), params: params as SQLInputValue[] };
     }
+    let codeKey: Buffer | undefined;
     const db = {
       sqlite,
+      hashInvitationCode(code: string) {
+        codeKey ??= invitationKey(directory);
+        return createHmac('sha256', codeKey).update(code).digest('hex');
+      },
       get<T>(query: SQL): T | undefined {
         const { prepared, params } = statement(query);
         return prepared.get(...params) as T | undefined;

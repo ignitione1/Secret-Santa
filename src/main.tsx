@@ -10,14 +10,9 @@ import { api, readEvent, sessionExpiredEvent, useVisiblePolling } from './api';
 import type { OrganizerView, ServerView } from './views';
 import './style.css';
 
-const introKey = 'promalliance-santa-intro';
 const legacyStorageKey = 'promalliance-santa-v1';
 const accountPages = ['account', 'letter', 'recipient', 'mail'];
 const readPage = () => location.hash.slice(1).split('?')[0];
-function firstVisit() {
-  if (readPage() || matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
-  try { return !localStorage.getItem(introKey); } catch { return false; }
-}
 
 function App() {
   const [snapshot, setSnapshot] = useState<{ event: ServerView; receivedAt: number }>();
@@ -25,7 +20,7 @@ function App() {
   const [error, setError] = useState('');
   const [page, setPage] = useState(readPage);
   const [tick, setTick] = useState(() => performance.now());
-  const [intro, setIntro] = useState(firstVisit);
+  const [intro, setIntro] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [loggingOut, setLoggingOut] = useState(false);
   const requestId = useRef(0);
   const server = snapshot?.event;
@@ -61,10 +56,7 @@ function App() {
   const refresh = useCallback(() => load().catch(() => undefined), [load]);
   useVisiblePolling(load, 30_000);
 
-  const finish = useCallback(() => {
-    setIntro(false);
-    try { localStorage.setItem(introKey, 'seen'); } catch { /* The landing page remains available. */ }
-  }, []);
+  const finish = useCallback(() => setIntro(false), []);
   useEffect(() => {
     try { localStorage.removeItem(legacyStorageKey); } catch { /* Storage is optional. */ }
     const clock = window.setInterval(() => { if (!document.hidden) setTick(performance.now()); }, 1000);
@@ -126,7 +118,7 @@ function App() {
     </div></header>
     {error && <div className="frame connection-notice" role="alert"><span>{error}</span><button className="text-button" onClick={() => void refresh()}>Обновить</button></div>}
     {!server ? <main className="frame loading-screen">{error ? 'Не удалось загрузить мероприятие.' : 'Загружаем мероприятие…'}</main> :
-      (current === 'login' || current === 'activate' || current === 'reset') ? <Auth key={current} mode={current} go={go} refresh={refresh} /> :
+      (!intro && (current === 'login' || current === 'activate' || current === 'reset')) ? <Auth key={current} mode={current} go={go} refresh={refresh} /> :
       current === 'admin' && organizer ? <Admin state={organizer} phase={server.phase} refresh={refresh} /> :
       current === 'mail' && participant?.recipient ? <MailPage giftNumber={participant.recipient.giftNumber} unread={participant.unread}
         timezone={server.settings.timezone} phase={server.phase} go={go}

@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Config } from './config.ts';
 import type { DB } from './db.ts';
-import { fail, normalize } from './validation.ts';
+import { fail, invitationAlphabet, invitationLength, normalize } from './validation.ts';
 import { event, phaseAt } from './event.ts';
 
 type Role = 'participant' | 'organizer';
@@ -23,14 +23,21 @@ const resetLifetime = 30 * 60 * 1000;
 const passwordOptions = { memoryCost: 19456, timeCost: 2, parallelism: 1 };
 export const hashPassword = (password: string) => hash(password, passwordOptions);
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
+const invitationDigest = (db: DB, code: string) => code.length === invitationLength ? db.hashInvitationCode(code) : digest(code);
 const personColumns = sql.raw('u.id, u.name, u.login, u.role, u.withdrawn, u.password_hash');
 
 export function issueCode(db: DB, id: string, kind: CodeKind, now: number) {
-  const code = (kind === 'invite' ? 'PA-' : 'RESET-') + randomBytes(16).toString('hex').toUpperCase();
+  let code: string;
+  let codeHash: string;
+  do {
+    // The 32-symbol alphabet uses five unbiased bits per character.
+    code = Array.from(randomBytes(invitationLength), byte => invitationAlphabet[byte & 31]).join('');
+    codeHash = invitationDigest(db, code);
+  } while (db.get(sql`SELECT 1 FROM invitations WHERE code_hash = ${codeHash}`));
   db.run(sql`UPDATE invitations SET revoked_at = ${now} WHERE user_id = ${id} AND kind = ${kind}
     AND revoked_at IS NULL AND used_at IS NULL`);
   db.run(sql`INSERT INTO invitations (code_hash, user_id, kind, created_at, expires_at)
-    VALUES (${digest(code)}, ${id}, ${kind}, ${now}, ${kind === 'reset' ? now + resetLifetime : null})`);
+    VALUES (${codeHash}, ${id}, ${kind}, ${now}, ${kind === 'reset' ? now + resetLifetime : null})`);
   return code;
 }
 
@@ -39,7 +46,7 @@ function codeUser(db: DB, code: string, kind: CodeKind, now: number): CodeUser {
     return fail(409, 'Регистрация сейчас закрыта.');
   }
   const user = db.get<CodeUser>(sql`SELECT ${personColumns}, i.kind AS code_kind FROM invitations i JOIN users u ON u.id = i.user_id
-    WHERE i.code_hash = ${digest(code)} AND i.kind = ${kind} AND i.revoked_at IS NULL AND i.used_at IS NULL
+    WHERE i.code_hash = ${invitationDigest(db, code)} AND i.kind = ${kind} AND i.revoked_at IS NULL AND i.used_at IS NULL
     AND (i.expires_at IS NULL OR i.expires_at > ${now}) AND u.role = 'participant'`);
   if (!user || (kind === 'invite' && (user.password_hash || user.withdrawn)) || (kind === 'reset' && !user.password_hash)) {
     return fail(400, 'Код недействителен или уже использован.');
@@ -111,7 +118,7 @@ export async function makeAuth(db: DB, config: Config, now: () => number) {
         const timestamp = now();
         const account = codeUser(db, code, kind, timestamp);
         db.run(sql`UPDATE users SET password_hash = ${passwordHash}, activated_at = coalesce(activated_at, ${timestamp}) WHERE id = ${account.id}`);
-        db.run(sql`UPDATE invitations SET used_at = ${timestamp} WHERE code_hash = ${digest(code)}`);
+        db.run(sql`UPDATE invitations SET used_at = ${timestamp} WHERE code_hash = ${invitationDigest(db, code)}`);
         db.run(sql`DELETE FROM sessions WHERE user_id = ${account.id}`);
         createSession(account.id, request, reply, timestamp);
       });

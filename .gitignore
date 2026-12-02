@@ -3,6 +3,8 @@ node_modules/
 /dist/
 /coverage/
 /.data/
+invitation.key
+.invitation-key-*.tmp
 *.sqlite
 *.sqlite-*
 *.sqlite.partial
