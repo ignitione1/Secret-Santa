@@ -2,7 +2,7 @@ import { stdin } from 'node:process';
 import { createOrganizer } from './auth.ts';
 import { readConfig } from './config.ts';
 import { backupDatabase, openDatabase } from './db.ts';
-import { input, loginInput, nameInput, passwordInput } from './validation.ts';
+import { input, loginInput, nameInput, passwordInput, passwordMaxLength, passwordMinLength } from './validation.ts';
 
 const [command, login, name] = process.argv.slice(2);
 try {
@@ -16,11 +16,14 @@ try {
     if (stdin.isTTY) throw Error('Передайте пароль организатора через стандартный ввод. Способ ввода без эха описан в инструкции.');
     stdin.setEncoding('utf8');
     let password = '';
+    const invalidLength = 'Пароль должен содержать от ' + passwordMinLength + ' до ' + passwordMaxLength + ' символов.';
     for await (const chunk of stdin) {
       password += chunk;
-      if (password.length > 130) throw Error('Пароль должен содержать от 8 до 128 символов.');
+      if (password.length > passwordMaxLength + 2) throw Error(invalidLength);
     }
-    credentials = { login: accountLogin, name: accountName, password: input(passwordInput, password.replace(/\r?\n$/, '')) };
+    const parsedPassword = passwordInput.safeParse(password.replace(/\r?\n$/, ''));
+    if (!parsedPassword.success) throw Error(invalidLength);
+    credentials = { login: accountLogin, name: accountName, password: parsedPassword.data };
   }
   const db = openDatabase(config.dataDir);
   try {

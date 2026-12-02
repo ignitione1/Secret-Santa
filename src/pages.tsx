@@ -107,7 +107,7 @@ export function Auth({ mode, go, refresh }: { mode: 'login' | 'activate' | 'rese
       {mode === 'login' ? <label>Имя и фамилия или логин<input required maxLength={100} autoComplete="username" value={login} onChange={event => setLogin(event.target.value)} /></label> :
         <label>{mode === 'reset' ? 'Код сброса' : 'Код приглашения'}<input required maxLength={38} value={code} readOnly={!!name} onChange={event => setCode(event.target.value)} /></label>}
       {name && <label>Имя и фамилия<input readOnly value={name} /></label>}
-      {(mode === 'login' || confirmPassword) && <label>Пароль<input required minLength={8} maxLength={128} type="password" autoComplete={confirmPassword ? 'new-password' : 'current-password'} value={password} onChange={event => setPassword(event.target.value)} /></label>}
+      {(mode === 'login' || confirmPassword) && <label>Пароль<input required minLength={6} maxLength={128} type="password" autoComplete={confirmPassword ? 'new-password' : 'current-password'} value={password} onChange={event => setPassword(event.target.value)} />{confirmPassword && <small>От 6 до 128 символов.</small>}</label>}
       {confirmPassword && <label>Подтвердите пароль<input required maxLength={128} type="password" autoComplete="new-password" value={confirm} onChange={event => setConfirm(event.target.value)} /></label>}
       {error && <p className="error" role="alert">{error}</p>}
       <button className="button red" disabled={pending}>{pending ? 'Подождите…' : mode === 'login' ? 'Войти' : mode === 'reset' ? 'Установить новый пароль' : name ? 'Активировать аккаунт' : 'Проверить код'}</button>

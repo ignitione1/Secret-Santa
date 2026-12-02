@@ -16,7 +16,9 @@ export function input<T>(schema: z.ZodType<T>, value: unknown): T {
 }
 
 export const normalize = (value: string) => value.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('ru');
-export const passwordInput = z.string().min(8).max(128);
+export const passwordMinLength = 6;
+export const passwordMaxLength = 128;
+export const passwordInput = z.string().min(passwordMinLength).max(passwordMaxLength);
 export const nameInput = z.string().trim().min(3).max(100).transform(value => value.replace(/\s+/gu, ' '))
   .refine(value => value.includes(' ') && /^\p{L}[\p{L}\p{M}\p{N} .'’\-–]*$/u.test(value));
 export const loginInput = z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,31}$/);

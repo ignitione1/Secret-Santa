@@ -1,5 +1,61 @@
 # Развёртывание на Linux VPS
 
+## Установка и обновление по кнопке для santa.workhub.su
+
+На текущем VPS подготовлены DNS, сертификат и Node.js 24 в `/opt/node24`. Задача [Deploy Secret Santa](../.github/workflows/deploy.yml) запускается вручную из ветки `main`. GitHub выполняет тесты, собирает frontend и отправляет архив сборки выделенному SSH-пользователю. На VPS служба `secret-santa.service` обслуживает API, а отдельный сайт Nginx отдаёт статику из того же релиза.
+
+### Настройка доступа один раз
+
+Создайте отдельный SSH-ключ на своём компьютере. Для ключа GitHub Actions оставьте парольную фразу пустой. В PowerShell:
+
+```powershell
+$key = Join-Path $env:USERPROFILE '.ssh/secret-santa-actions'
+New-Item -ItemType Directory -Force (Split-Path $key) | Out-Null
+ssh-keygen -t ed25519 -f $key -C secret-santa-actions
+Get-Content "$key.pub"
+```
+
+Сохраните строку **открытого** ключа из файла `secret-santa-actions.pub` на VPS в `/root/secret-santa-actions.pub`. Затем выполните от root:
+
+```bash
+cd /opt/secret-santa-src
+git pull --ff-only origin main
+bash deploy/setup-actions-vps.sh /root/secret-santa-actions.pub
+```
+
+Скрипт настраивает только службу и сайт «Тайного Санты». SSH-ключ может вызвать только скрипт развёртывания от пользователя `santa-deploy`. Скрипт напечатает строку открытого ключа **сервера** с именем хоста. В GitHub откройте **Settings → Secrets and variables → Actions → New repository secret** и создайте:
+
+| Секрет | Значение |
+|---|---|
+| `SANTA_DEPLOY_KEY` | Всё содержимое приватного файла `secret-santa-actions` с компьютера, включая строки BEGIN и END |
+| `SANTA_DEPLOY_KNOWN_HOSTS` | Строка `santa.workhub.su ssh-ed25519 …`, напечатанная на VPS |
+
+Если рядом уже работает экземпляр «Санты», установленный вручную, сначала [создайте резервную копию](#резервное-копирование). Для перехода остановите только `secret-santa.service`, запустите скрипт настройки и сразу выполните первый запуск из Actions. Существующая SQLite в `/var/lib/secret-santa` используется повторно.
+
+### Первый запуск и последующие обновления
+
+В GitHub откройте **Actions → Deploy Secret Santa → Run workflow → main → Run workflow**. При обновлении скрипт делает резервную копию через SQLite, переключает релиз, перезапускает службу и проверяет API и статику по HTTPS. Если проверка не проходит, скрипт возвращает предыдущий релиз и помечает запуск ошибкой. Обратное переключение касается файлов приложения. Если будущая миграция несовместима с предыдущим кодом, проверьте журнал и используйте отдельную процедуру восстановления базы.
+
+При первой установке после успешного запуска создайте организатора на VPS, если он ещё не создан:
+
+```bash
+(
+  set -e
+  read -rp 'Логин организатора: ' santa_login </dev/tty
+  read -rp 'Имя и фамилия: ' santa_name </dev/tty
+  read -rsp 'Пароль организатора: ' santa_password </dev/tty
+  printf '\n'
+  printf '%s' "$santa_password" | runuser -u secret-santa -- env \
+    NODE_ENV=production APP_ORIGIN=https://santa.workhub.su DATA_DIR=/var/lib/secret-santa \
+    /opt/node24/bin/node /opt/secret-santa/releases/current/server/manage.ts admin \
+    "$santa_login" "$santa_name"
+)
+```
+
+Проверка сайта доступна на [santa.workhub.su/api/health](https://santa.workhub.su/api/health). Журнал API смотрите командой `journalctl -u secret-santa -n 40 --no-pager`, журнал автоматической копии — `journalctl -u secret-santa-backup -n 30 --no-pager`. Релизы хранятся в `/opt/secret-santa/releases`, данные и копии — в постоянном каталоге `/var/lib/secret-santa`. Для ручной копии на текущем VPS используйте `systemctl start secret-santa-backup.service`.
+
+## Ручная установка на другом VPS
+
 Ниже приведён пример для Debian или Ubuntu. Понадобятся домен с DNS-записью на VPS, Node.js 24+, Nginx, Certbot и утилита `sqlite3`. В примерах замените `santa.example.org` на домен мероприятия. На VPS открыт HTTP(S). Fastify слушает только `127.0.0.1:3000`.
 
 ## Код, frontend и каталог данных
@@ -36,7 +92,7 @@ sudoedit /etc/secret-santa.env
 
 ## Первый организатор и systemd
 
-Введите пароль без эха в shell Bash. Замените логин, имя и домен. В каталог исходников пароль не записывается.
+Введите пароль длиной от 6 до 128 символов без эха в shell Bash. Замените логин, имя и домен. В каталог исходников пароль не записывается.
 
 ```bash
 read -rs -p 'Пароль организатора: ' santa_password; printf '\n'

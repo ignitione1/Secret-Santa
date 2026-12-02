@@ -11,7 +11,7 @@ import { openDatabase } from '../server/db.ts';
 import type { Config } from '../server/config.ts';
 
 const origin = 'https://santa.test';
-const password = 'Test-only passphrase 2026';
+const password = 'Парол1';
 const initialClock = Date.parse('2026-12-03T05:30:00Z');
 const names = [
   'Анна Тестова', 'Борис Тестов', 'Вера Тестова', 'Глеб Тестов', 'Дина Тестова',
@@ -76,6 +76,7 @@ describe('REST API и постоянная SQLite', () => {
     expect((await call('POST', '/auth/invitation', undefined, { code: issued[9].code })).statusCode).toBe(400);
     issued[9].code = rotated.code;
     expect((await call('POST', '/auth/invitation', undefined, { code: issued[0].code })).json()).toEqual({ name: names[0] });
+    expect((await call('POST', '/auth/activate', undefined, { code: issued[0].code, password: 'Аb123' })).statusCode).toBe(400);
     const [activationA, activationB] = await Promise.all([
       call('POST', '/auth/activate', undefined, { code: issued[0].code, password }, origin, '127.0.0.2'),
       call('POST', '/auth/activate', undefined, { code: issued[0].code, password }, origin, '127.0.0.3'),
@@ -103,7 +104,7 @@ describe('REST API и постоянная SQLite', () => {
     const reset = (await call('POST', '/admin/employees/' + ids[0] + '/reset', admin)).json<{ code: string }>();
     for (const revoked of [sessions[0], second]) expect((await call('GET', '/state', revoked)).json().role).toBeNull();
     expect((await call('POST', '/auth/login', undefined, { login: issued[0].login, password })).statusCode).toBe(401);
-    const newPassword = 'New test-only passphrase 2026';
+    const newPassword = 'B7ЯxБ2';
     const resetResponse = await call('POST', '/auth/reset', undefined, { code: reset.code, password: newPassword });
     expect(resetResponse.statusCode).toBe(200);
     expect((await call('POST', '/auth/reset', undefined, { code: reset.code, password })).statusCode).toBe(400);
